@@ -122,6 +122,11 @@
     .play { gap: 12px; }
   }
 </style>
+<script src="icons.js"></script>
+<script src="emoji.js"></script>
+<script src="keys.js"></script>
+<script>var THEME_SCREEN = 'body';  // το θέμα της αρχικής (seasons.js) σε όλο το παιχνίδι: ήρεμο, χωρίς κίνηση</script>
+<script src="seasons.js"></script>
 </head>
 <body>
 <div class="back"><a href="index.html">← Πίσω</a></div>
@@ -181,7 +186,9 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="themes.js"></script>
 <script src="wordsource.js"></script>
+<script src="bank/manifest.js"></script>
 <script src="sounds.js"></script>
 <script>
 const GREEK = 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ';
@@ -590,7 +597,7 @@ $('backSetupBtn').addEventListener('click', () => {
 $('startBtn').disabled = true;
 $('startBtn').textContent = T[lang].loading;
 wireGrid();
-WordSource.load(() => {
+WordSource.loadBank(() => {
   buildSetup();
   $('startBtn').disabled = false;
   $('startBtn').textContent = T[lang].start;

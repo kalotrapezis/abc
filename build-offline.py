@@ -28,8 +28,9 @@ def data_uri(p):
 def assets(text):
     """Files a game loads at runtime by path (bank/x.js, presets/x.png, Sounds/x.mp3)."""
     files = {}
-    voices = sorted(set(re.findall(r'voices/[\w-]+(?=/index\.js)', text)))  # only the voice packs this page loads
-    for folder in ('bank', 'presets', 'Sounds', 'photos', *voices):
+    # οι φωνές (voices/, ~110 MB) ΔΕΝ μπαίνουν μέσα: μένουν φάκελος δίπλα στο Διαδραστικά.html, όπως τα books/
+    # (αλλιώς η τράπεζα μπαίνει τρεις φορές, για Παντογνώστη, Τροχό και Γύρο: 550 MB). Τα index.js τους μπαίνουν κανονικά.
+    for folder in ('bank', 'presets', 'Sounds', 'photos'):
         if folder + '/' in text:
             for p in sorted((ROOT / folder).iterdir()):
                 if p.is_file() and p.name != 'manifest.js':
@@ -50,9 +51,11 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 })();</script>'''
 
 
-def inline_scripts(text):
+def inline_scripts(text, game=False):
     def sub(m):
         js = (ROOT / m.group(1)).read_text(encoding='utf-8')
+        if game and m.group(1) == 'emoji.js':  # the 1.3 MB of pictures once, in the menu; each game borrows them
+            js = re.sub(r'^var EMOJI_SVG = .*$', 'var EMOJI_SVG = (function () { try { return parent.EMOJI_SVG; } catch (e) {} })();', js, count=1, flags=re.M)
         return '<script>\n' + re.sub(r'</(?=script)', r'<\\/', js, flags=re.I) + '\n</script>'  # a '</script' in a comment would end the tag
     return re.sub(r'<script src="([^":]+\.js)"></script>', sub, text)
 
@@ -65,7 +68,7 @@ def pack(text):
 def build_game(name):
     text = (ROOT / name).read_text(encoding='utf-8')
     shim = SHIM.replace('$F', json.dumps(assets(text)))
-    text = inline_scripts(text)
+    text = inline_scripts(text, game=True)
     text = re.sub(r'<head>', lambda m: '<head>' + shim, text, count=1, flags=re.I)
     return text
 
@@ -100,14 +103,16 @@ PLAYER = '''<div id="player" hidden><button id="homeBtn" title="Αρχική">�
 // a new iframe per page: reusing one would add every page to the back history
 var player=document.getElementById('player'),frame=null;
 function close(){if(frame)frame.remove();frame=null;player.hidden=true;document.body.style.overflow='';}
-function open(name){
+function open(link){
+  var name=link.split('#')[0],hash=link.slice(name.length);  // abc.html#count: the page gets the #hash as window.START_HASH
   // not history.back(): a game's own #hash steps sit in the history too
   if(name in HOME){close();history.replaceState(null,'');return;}
   var el=document.getElementById('page:'+name);
   if(!el){alert('Περίμενε λίγο να φορτώσει η σελίδα και ξαναπάτα.');return;}
   if(frame)frame.remove();
   frame=document.createElement('iframe');frame.allow='autoplay; fullscreen';frame.allowFullscreen=true;
-  frame.srcdoc=el.textContent.replace(/\\ue000/g,'<');
+  var doc=el.textContent.replace(/\\ue000/g,'<');
+  frame.srcdoc=hash?doc.replace(/<head>/i,'<head><script>window.START_HASH='+JSON.stringify(hash)+'<\\/script>'):doc;
   frame.onload=function(){this.focus();};
   player.prepend(frame);player.hidden=false;document.body.style.overflow='hidden';
   if(history.state&&history.state.game)history.replaceState({game:name},'');else history.pushState({game:name},'');
@@ -117,7 +122,7 @@ document.getElementById('homeBtn').onclick=function(){open('index.html');};
 window.addEventListener('popstate',function(){if(!(history.state&&history.state.game))close();});
 window.addEventListener('message',function(e){if(frame&&e.source===frame.contentWindow&&e.data&&e.data.open)open(e.data.open);});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;
-  var h=a.getAttribute('href');if(/^[^#:]+\\.html?(#|$)/.test(h)){e.preventDefault();open(h.split('#')[0]);}});
+  var h=a.getAttribute('href');if(/^[^#:]+\\.html?(#|$)/.test(h)){e.preventDefault();open(h);}});
 })();
 </script>
 '''
@@ -126,6 +131,7 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 def main():
     home = (ROOT / 'index.html').read_text(encoding='utf-8')
     home = home.replace('href="favicon.svg"', f'href="{data_uri(ROOT / "favicon.svg")}"')
+    # η φωνή της αρχικής (F/J) παίζει από τον φάκελο voices/home δίπλα στο αρχείο
     home = inline_scripts(home)
     home = re.sub(r'src="(thumbs/[^"]+)"', lambda m: f'src="{data_uri(ROOT / m.group(1))}"', home)
     pages = {}
@@ -161,6 +167,7 @@ def main():
             n += 1
         print(f'{dst}  {sum(f.stat().st_size for f in dst.glob("*.pdf")) / 1e6:.0f} MB  ({n} βιβλία)')
     print(f'{OUT}  {OUT.stat().st_size / 1e6:.1f} MB  ({len(pages) - len(stories)} games, {len(stories)} stories)')
+    print(f'+ φάκελος voices/ ({sum(f.stat().st_size for f in (ROOT / "voices").rglob("*") if f.is_file()) / 1e6:.0f} MB): αντιγράφεται μαζί, δίπλα στο Διαδραστικά.html, για τη φωνή')
 
 
 if __name__ == '__main__':
